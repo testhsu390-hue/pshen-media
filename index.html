@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>待辦清單 - Abasthan 免費版示範</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, "PingFang TC", "Microsoft JhengHei", sans-serif; margin: 0; background: #f6f7f9; color: #1a1a1a; }
+  .wrap { max-width: 640px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 28px; margin: 8px 0 4px; }
+  .date { color: #666; margin-bottom: 20px; }
+  .card { background: #fff; border-radius: 16px; padding: 16px; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+  .add-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  input[type="text"] { flex: 1; min-width: 180px; padding: 12px; border: 1px solid #ddd; border-radius: 10px; font-size: 16px; }
+  select, button { padding: 12px 14px; border-radius: 10px; font-size: 15px; border: 1px solid #ddd; background: #fff; }
+  button.primary { background: #2563eb; color: #fff; border-color: #2563eb; cursor: pointer; }
+  button.ghost { background: #fff; cursor: pointer; }
+  button:disabled { opacity: .45; cursor: default; }
+  .progress { margin: 16px 0 8px; }
+  .bar { height: 8px; background: #e5e7eb; border-radius: 99px; overflow: hidden; }
+  .bar > div { height: 100%; background: #22c55e; width: 0%; transition: width .3s; }
+  .filters { display: flex; gap: 8px; margin: 12px 0; flex-wrap: wrap; }
+  .filters button.active { background: #111827; color: #fff; border-color: #111827; }
+  ul { list-style: none; padding: 0; margin: 0; }
+  li { display: flex; align-items: center; gap: 10px; padding: 12px 4px; border-top: 1px solid #eee; }
+  li .text { flex: 1; }
+  li.done .text { text-decoration: line-through; color: #999; }
+  .badge { font-size: 12px; padding: 3px 8px; border-radius: 99px; background: #eef2ff; color: #3730a3; white-space: nowrap; }
+  .badge.high { background: #fee2e2; color: #991b1b; }
+  .badge.low { background: #ecfdf5; color: #065f46; }
+  .quick { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+  .quick button { font-size: 13px; padding: 8px 10px; }
+  .empty { color: #888; text-align: center; padding: 24px 0; }
+  .footer { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; gap: 8px; flex-wrap: wrap; }
+  .celebrate { text-align: center; color: #16a34a; font-weight: 600; margin-top: 12px; display: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>✅ 待辦清單</h1>
+  <div class="date" id="date"></div>
+  <div class="card">
+    <div class="add-row">
+      <input id="input" type="text" placeholder="輸入待辦事項，按 Enter 加入…" maxlength="120">
+      <select id="priority" aria-label="優先級">
+        <option value="high">高優先</option>
+        <option value="medium" selected>中優先</option>
+        <option value="low">低優先</option>
+      </select>
+      <button class="primary" id="addBtn">加入</button>
+    </div>
+    <div class="progress"><span id="progressText">0 / 0 已完成</span><div class="bar"><div id="bar"></div></div></div>
+    <div class="celebrate" id="celebrate">🎉 全部完成了，好厲害！</div>
+    <div class="filters">
+      <button data-filter="all" class="active">全部</button>
+      <button data-filter="active">未完成</button>
+      <button data-filter="done">已完成</button>
+    </div>
+    <ul id="list"></ul>
+    <div class="empty" id="empty">還沒有待辦，先加一件吧！</div>
+    <div class="footer">
+      <span id="count"></span>
+      <button class="ghost" id="clearDone" disabled>清除已完成</button>
+    </div>
+    <div class="quick">
+      <span style="align-self:center;color:#666;font-size:13px;">快速加入：</span>
+      <button data-quick="運動 30 分鐘" data-p="medium">運動 30 分鐘</button>
+      <button data-quick="寫週報" data-p="high">寫週報</button>
+      <button data-quick="買牛奶" data-p="low">買牛奶</button>
+      <button data-quick="繳水電費" data-p="high">繳水電費</button>
+      <button data-quick="看一本書 20 分鐘" data-p="low">看書 20 分鐘</button>
+    </div>
+  </div>
+  <p style="color:#888;font-size:13px;margin-top:16px;">這個版本會存在瀏覽器 localStorage，關掉再開還在。部署到 Abasthan 免費版（Static Site）即可上線。</p>
+</div>
+<script>
+const KEY = 'abasthan-todo-v1';
+let todos = [];
+let filter = 'all';
+try { todos = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch(e) { todos = []; }
+const $ = s => document.querySelector(s);
+const listEl = $('#list'), inputEl = $('#input');
+document.getElementById('date').textContent = new Date().toLocaleDateString('zh-Hant', { year:'numeric', month:'long', day:'numeric', weekday:'long' });
+function save(){ localStorage.setItem(KEY, JSON.stringify(todos)); }
+function priorityLabel(p){ return p==='high' ? '高' : p==='low' ? '低' : '中'; }
+function render(){
+  const done = todos.filter(t=>t.done).length;
+  $('#progressText').textContent = done + ' / ' + todos.length + ' 已完成';
+  $('#bar').style.width = todos.length ? (done/todos.length*100)+'%' : '0%';
+  $('#celebrate').style.display = todos.length && done===todos.length ? 'block' : 'none';
+  $('#clearDone').disabled = done===0;
+  $('#count').textContent = todos.filter(t=>!t.done).length + ' 件未完成';
+  const shown = todos.filter(t=> filter==='all' ? true : filter==='active' ? !t.done : t.done)
+    .slice().sort((a,b)=> (a.done-b.done) || ({high:0,medium:1,low:2}[a.priority]-{high:0,medium:1,low:2}[b.priority]));
+  $('#empty').style.display = shown.length ? 'none' : 'block';
+  listEl.innerHTML = '';
+  shown.forEach(t=>{
+    const li = document.createElement('li');
+    if(t.done) li.className='done';
+    li.innerHTML = '<input type="checkbox" '+(t.done?'checked':'')+' aria-label="完成">'
+      + '<span class="text"></span>'
+      + '<span class="badge '+t.priority+'">'+priorityLabel(t.priority)+'優先</span>'
+      + '<button class="ghost edit">編輯</button>'
+      + '<button class="ghost del">刪除</button>';
+    li.querySelector('.text').textContent = t.text;
+    li.querySelector('input').onchange = e=>{ t.done=e.target.checked; save(); render(); };
+    li.querySelector('.edit').onclick = ()=>{
+      const v = prompt('編輯待辦', t.text);
+      if(v && v.trim()){ t.text=v.trim(); save(); render(); }
+    };
+    li.querySelector('.del').onclick = ()=>{ todos=todos.filter(x=>x!==t); save(); render(); };
+    listEl.appendChild(li);
+  });
+}
+function add(text, priority){
+  const v=(text||'').trim(); if(!v) return;
+  todos.unshift({ id: Date.now(), text:v, priority: priority||'medium', done:false });
+  save(); render();
+}
+$('#addBtn').onclick = ()=>{ add(inputEl.value, $('#priority').value); inputEl.value=''; inputEl.focus(); };
+inputEl.addEventListener('keydown', e=>{ if(e.key==='Enter'){ add(inputEl.value, $('#priority').value); inputEl.value=''; } });
+document.querySelectorAll('.filters button').forEach(b=> b.onclick=()=>{
+  document.querySelectorAll('.filters button').forEach(x=>x.classList.remove('active'));
+  b.classList.add('active'); filter=b.dataset.filter; render();
+});
+document.querySelectorAll('[data-quick]').forEach(b=> b.onclick=()=> add(b.dataset.quick, b.dataset.p));
+$('#clearDone').onclick = ()=>{ todos=todos.filter(t=>!t.done); save(); render(); };
+render();
+</script>
+</body>
+</html>
